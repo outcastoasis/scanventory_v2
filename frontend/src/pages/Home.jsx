@@ -1,7 +1,11 @@
 // Home.jsx - Hauptseite der Scanventory App
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { faQuestionCircle } from "@fortawesome/free-solid-svg-icons";
 import ScannerHandler from "../components/ScannerHandler";
+import ScanResult from "../components/ScanResult";
+import DurationQrTile from "../components/DurationQrTile";
+import useScanFlow from "../hooks/useScanFlow";
+import { BORROW_SESSION_SECONDS, RETURN_SESSION_SECONDS, FEEDBACK_FADE_MS } from "../utils/scanFlow";
 import CalendarView from "../components/CalendarView";
 import StaticQrCodes from "../components/StaticQrCodes";
 import { jwtDecode } from "jwt-decode";
@@ -40,39 +44,36 @@ function Home() {
     typeof window !== "undefined" &&
     new URLSearchParams(window.location.search).get("autofollowWeek") === "1";
 
-  const boxRef = useRef(null);
-  const [flashType, setFlashType] = useState(null); // "success" | "error" | null
-  const flashTimerRef = useRef(null);
-
-  const triggerFlash = (type, ms = 3000) => {
-    // Timer stoppen
-    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
-    // Klasse entfernen, Reflow erzwingen, dann neu setzen
-    setFlashType(null);
-    requestAnimationFrame(() => {
-      // Reflow
-      void boxRef.current?.offsetWidth;
-      // Klasse wieder setzen
-      setFlashType(type);
-    });
-  };
-  const [scanState, setScanState] = useState({
-    user: null,
-    tool: null,
-    duration: null,
-  });
-
-  const [message, setMessage] = useState("");
+  const API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+  const {
+    phase,
+    user: scannedUser,
+    message,
+    statusType: scanStatusType,
+    result: scanResult,
+    previousResult,
+    resultExpanded: showScanResult,
+    resultFading,
+    inactivityFading,
+    pendingWrite,
+    borrowCountdown,
+    returnCountdown,
+    handleScan,
+    cancelScan,
+  } = useScanFlow(API_URL);
+  const showDurationModal = phase === "duration";
+  const pageFeedback = showScanResult ? scanResult?.type : undefined;
+  const pageFeedbackFading = pageFeedback && (resultFading || inactivityFading);
+  const borrowSessionLabel = scannedUser
+    ? `Ausleih-Session aktiv für ${[scannedUser.first_name, scannedUser.last_name].filter((part) => typeof part === "string" && part).join(" ") || scannedUser.qr_code}`
+    : "";
   const [reservations, setReservations] = useState([]);
-  const [returnMode, setReturnMode] = useState(false);
+  const [permissions, setPermissions] = useState({});
 
   const [loginData, setLoginData] = useState({ username: "", password: "" });
   const [loggedInUser, setLoggedInUser] = useState(null);
   const [role, setRole] = useState(null);
   const [rememberMe, setRememberMe] = useState(false);
-
-  const [scannedUser, setScannedUser] = useState(null);
-  const [scannedTool, setScannedTool] = useState(null);
 
   const [showChangePw, setShowChangePw] = useState(false);
   const [pwData, setPwData] = useState({
@@ -128,102 +129,6 @@ function Home() {
     }
   };
 
-  const [flashOK, setFlashOK] = useState(false);
-
-  const returnTimerRef = useRef(null);
-  const [returnCountdown, setReturnCountdown] = useState(null);
-  const returnCountdownIntervalRef = useRef(null);
-  const [permissions, setPermissions] = useState({});
-
-  // --- Borrow-Session: 60s nach User-Scan ---
-  const borrowTimerRef = useRef(null);
-  const borrowCountdownIntervalRef = useRef(null);
-  const [borrowCountdown, setBorrowCountdown] = useState(null);
-  const [borrowSessionLabel, setBorrowSessionLabel] = useState("");
-  const BORROW_SESSION_SECONDS = 30;
-  const BORROW_SESSION_MS = BORROW_SESSION_SECONDS * 1000;
-
-  const messageResetRef = useRef(null);
-
-  const clearMessageReset = () => {
-    if (messageResetRef.current) {
-      clearTimeout(messageResetRef.current);
-      messageResetRef.current = null;
-    }
-  };
-
-  const setMessageWithOptionalReset = (msg, ms) => {
-    clearMessageReset();
-    setMessage(msg);
-    if (ms && ms > 0) {
-      messageResetRef.current = setTimeout(() => {
-        setMessage("Bitte zuerst Benutzer scannen");
-        messageResetRef.current = null;
-      }, ms);
-    }
-  };
-
-  const clearBorrowSession = () => {
-    if (borrowTimerRef.current) clearTimeout(borrowTimerRef.current);
-    borrowTimerRef.current = null;
-
-    if (borrowCountdownIntervalRef.current) {
-      clearInterval(borrowCountdownIntervalRef.current);
-      borrowCountdownIntervalRef.current = null;
-    }
-    setBorrowSessionLabel("");
-    setBorrowCountdown(null);
-  };
-
-  const armBorrowSession = (userObj) => {
-    const seconds = BORROW_SESSION_SECONDS;
-
-    clearBorrowSession();
-
-    const u = userObj ?? scannedUser;
-    if (u?.first_name || u?.last_name) {
-      setBorrowSessionLabel(
-        `Ausleih-Session aktiv für ${(u.first_name || "").trim()} ${(u.last_name || "").trim()}`.trim(),
-      );
-    } else {
-      setBorrowSessionLabel("Session aktiv");
-    }
-
-    setBorrowCountdown(seconds);
-
-    let count = seconds;
-    borrowCountdownIntervalRef.current = setInterval(() => {
-      count -= 1;
-      if (count <= 0) {
-        clearInterval(borrowCountdownIntervalRef.current);
-        borrowCountdownIntervalRef.current = null;
-        setBorrowCountdown(0);
-        return;
-      }
-      setBorrowCountdown(count);
-    }, 1000);
-
-    borrowTimerRef.current = setTimeout(() => {
-      clearMessageReset();
-      setShowDurationModal(false);
-      setReturnMode(false);
-      resetScan("", { keepUser: false });
-      setMessage("Session abgelaufen – bitte Benutzer scannen");
-      triggerFlash("error");
-      clearBorrowSession();
-    }, BORROW_SESSION_MS);
-  };
-
-  // Grünes aufleuchten bei erfolgreichen Scan
-  useEffect(() => {
-    if (scanState.user && scanState.tool) {
-      setFlashOK(true);
-      const t = setTimeout(() => setFlashOK(false), 1000);
-      return () => clearTimeout(t);
-    }
-  }, [scanState.user, scanState.tool]);
-
-  // Für Heute Reserviert Ansicht
   const activeReservations = useMemo(() => {
     const now = new Date();
 
@@ -261,83 +166,12 @@ function Home() {
     return d.toLocaleDateString("de-CH");
   };
 
-  const [showDurationModal, setShowDurationModal] = useState(false);
-
-  const API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
-
   const fetchWithAuth = (url, options = {}) => {
     const token = getToken();
     const headers = { ...(options.headers || {}) };
     if (token) headers.Authorization = `Bearer ${token}`;
     return fetch(url, { ...options, headers });
   };
-
-  function DurationQrTile({ days, onPick }) {
-    const id = useMemo(
-      () => `durqr-${days}-${Math.random().toString(36).slice(2)}`,
-      [days],
-    );
-
-    useEffect(() => {
-      const canvas = document.getElementById(id);
-      if (!canvas) return;
-      QRCode.toCanvas(canvas, `dur${days}`, { width: 140, margin: 1 }).catch(
-        () => {},
-      );
-    }, [id, days]);
-
-    useEffect(() => {
-      const canvas = document.getElementById("cancel-qr");
-      if (!canvas) return;
-      QRCode.toCanvas(canvas, "cancel", { width: 140, margin: 1 }).catch(
-        () => {},
-      );
-    }, []);
-
-    return (
-      <button
-        className="duration-tile"
-        onClick={() => onPick(days)}
-        aria-label={`${days} Tag(e) auswählen`}
-        title={`${days} Tag(e) auswählen`}
-      >
-        <canvas id={id} />
-        <span className="duration-tile-label">
-          {days} Tag{days > 1 ? "e" : ""}
-        </span>
-      </button>
-    );
-  }
-
-  const resetScan = (msg = "", opts = { keepUser: false }) => {
-    const keepUser = !!opts?.keepUser;
-
-    setScanState((prev) => ({
-      user: keepUser ? prev.user : null,
-      tool: null,
-      duration: null,
-    }));
-
-    if (!keepUser) setScannedUser(null);
-    setScannedTool(null);
-
-    if (msg) setMessage(msg);
-  };
-
-  const cancelDurationSelection = () => {
-    clearMessageReset(); // <- NEU
-    setShowDurationModal(false);
-    setReturnMode(false);
-
-    clearBorrowSession();
-    resetScan("Vorgang abgebrochen. Bitte Benutzer scannen", {
-      keepUser: false,
-    });
-
-    triggerFlash("error");
-  };
-
-  const pickDuration = (days) => handleScan(`dur${days}`);
 
   const fetchReservations = () => {
     fetchWithAuth(`${API_URL}/api/reservations`)
@@ -502,287 +336,6 @@ function Home() {
     link.click();
   };
 
-  const clearReturnCountdown = () => {
-    if (returnTimerRef.current) {
-      clearTimeout(returnTimerRef.current);
-      returnTimerRef.current = null;
-    }
-    if (returnCountdownIntervalRef.current) {
-      clearInterval(returnCountdownIntervalRef.current);
-      returnCountdownIntervalRef.current = null;
-    }
-    setReturnCountdown(null);
-  };
-
-  const handleScan = async (scannedCode) => {
-    clearMessageReset();
-    const code = String(scannedCode || "").toLowerCase();
-    const allowed = ["usr", "tool", "dur", "cancel", "reload", "return"];
-    if (!allowed.some((p) => code.startsWith(p))) return;
-
-    if (code === "cancel") {
-      clearReturnCountdown();
-      cancelDurationSelection();
-      return;
-    }
-
-    if (code === "reload") {
-      window.location.reload();
-      return;
-    }
-
-    if (code === "return") {
-      clearBorrowSession();
-      clearReturnCountdown();
-      setReturnMode(true);
-      setShowDurationModal(false);
-      triggerFlash("success");
-      resetScan("Rückgabemodus aktiviert – bitte Werkzeug scannen", {
-        keepUser: false,
-      });
-
-      setReturnCountdown(15);
-
-      let count = 15;
-      const countdownInterval = setInterval(() => {
-        count -= 1;
-        if (count <= 0) {
-          clearInterval(countdownInterval);
-          returnCountdownIntervalRef.current = null;
-          setReturnCountdown(null);
-          return;
-        }
-        setReturnCountdown(count);
-      }, 1000);
-
-      returnCountdownIntervalRef.current = countdownInterval;
-
-      returnTimerRef.current = setTimeout(() => {
-        clearReturnCountdown();
-        setReturnMode(false);
-        setShowDurationModal(false);
-        setMessage("Rückgabemodus abgelaufen – bitte Benutzer scannen");
-        triggerFlash("error");
-        resetScan();
-      }, 15000);
-
-      return;
-    }
-
-    if (code.startsWith("usr")) {
-      clearReturnCountdown();
-      setReturnMode(false);
-      try {
-        const res = await fetch(`${API_URL}/api/users/qr/${code}`);
-        if (!res.ok) throw new Error("Benutzer nicht gefunden");
-        const foundUser = await res.json();
-        setScanState({ user: code, tool: null, duration: null });
-        setScannedUser(foundUser);
-        clearBorrowSession();
-        armBorrowSession(foundUser);
-        triggerFlash("success");
-        setMessage(
-          `Benutzer erkannt: ${foundUser.first_name} ${foundUser.last_name}, ${foundUser.qr_code}`,
-        );
-      } catch {
-        setMessage(`❌ Benutzer nicht gefunden: ${code}`);
-        triggerFlash("error");
-      }
-      return;
-    }
-
-    if (code.startsWith("tool")) {
-      clearReturnCountdown();
-      const toolCode = code;
-
-      if (returnMode) {
-        const body = JSON.stringify({ tool: toolCode });
-        try {
-          let res = await fetchWithAuth(
-            `${API_URL}/api/reservations/return-tool`,
-            {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body,
-            },
-          );
-
-          if (res.status === 404 || res.status === 405) {
-            res = await fetchWithAuth(
-              `${API_URL}/api/reservations/return-tool`,
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body,
-              },
-            );
-          }
-
-          if (!res.ok) {
-            res = await fetchWithAuth(
-              `${API_URL}/api/reservations/return-tool`,
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body,
-              },
-            );
-          }
-
-          if (!res.ok) {
-            const data = await res.json().catch(() => ({}));
-            throw new Error(data.error || "Rückgabe fehlgeschlagen");
-          }
-
-          setMessage(`✅ Rückgabe abgeschlossen für ${toolCode}`);
-          triggerFlash("success");
-          clearReturnCountdown();
-          setReturnMode(false);
-          setShowDurationModal(false);
-          resetScan();
-          fetchReservations();
-          window.dispatchEvent(
-            new CustomEvent("scanventory:reservations:refresh"),
-          );
-        } catch (err) {
-          setMessage(`❌ Rückgabe fehlgeschlagen: ${err.message}`);
-          triggerFlash("error");
-          clearReturnCountdown();
-          setReturnMode(false);
-          setShowDurationModal(false);
-          resetScan();
-        }
-        return;
-      }
-
-      if (scanState.user) {
-        try {
-          const res = await fetch(`${API_URL}/api/tools/qr/${toolCode}`);
-          if (!res.ok) throw new Error("Werkzeug nicht gefunden");
-          const foundTool = await res.json();
-
-          setScanState((prev) => ({ ...prev, tool: toolCode }));
-          setScannedTool(foundTool);
-          triggerFlash("success");
-          setMessage(
-            `Werkzeug erkannt: ${foundTool.name}, ${foundTool.qr_code}`,
-          );
-
-          setShowDurationModal(true);
-          armBorrowSession();
-        } catch {
-          setMessage(`❌ Werkzeug nicht gefunden: ${toolCode}`);
-          triggerFlash("error");
-          armBorrowSession();
-        }
-      } else {
-        try {
-          const res = await fetch(`${API_URL}/api/tools/info/${toolCode}`);
-          if (!res.ok) throw new Error("Werkzeug nicht gefunden");
-          const data = await res.json();
-
-          const tool = data.tool;
-          const active = data.active_reservation;
-          const upcoming = data.upcoming_reservations || [];
-
-          // 🧩 Hilfsfunktion zum Formatieren der Datumsangaben
-          const formatDateRange = (start, end) => {
-            const toDateParts = (s) => {
-              const d = new Date(s.replace(" ", "T"));
-              const dd = String(d.getDate()).padStart(2, "0");
-              const mm = String(d.getMonth() + 1).padStart(2, "0");
-              const yyyy = d.getFullYear();
-              const hh = String(d.getHours()).padStart(2, "0");
-              const min = String(d.getMinutes()).padStart(2, "0");
-              return `${dd}.${mm}.${yyyy} ${hh}:${min}`;
-            };
-            return `${toDateParts(start)} - ${toDateParts(end)}`;
-          };
-
-          // Anzeige-Text aufbauen
-          let msg = `Werkzeug: ${tool.name}\nQR-Code: ${
-            tool.qr_code
-          }\nStatus: ${tool.is_borrowed ? "Reserviert" : "Frei"}`;
-
-          if (active) {
-            msg += `\n\nAktuell reserviert von ${active.user.first_name} ${
-              active.user.last_name
-            }\n${formatDateRange(active.start, active.end)}`;
-          }
-
-          if (upcoming.length > 0) {
-            msg += `\n\nNächste Reservationen:`;
-            upcoming.forEach((r, i) => {
-              msg += `\n${i + 1}. ${r.user.first_name} ${
-                r.user.last_name
-              }: ${formatDateRange(r.start, r.end)}`;
-            });
-          }
-
-          setMessageWithOptionalReset(msg, 20000);
-          triggerFlash("success");
-        } catch (err) {
-          setMessage(`❌ Werkzeug nicht gefunden: ${toolCode}`);
-          triggerFlash("error");
-        }
-      }
-      return;
-    }
-
-    if (code.startsWith("dur") && scanState.user && scanState.tool) {
-      const durationDays = parseInt(code.replace("dur", ""), 10);
-      if (!isNaN(durationDays)) {
-        const newState = { ...scanState, duration: durationDays };
-        setScanState(newState);
-        setMessage(`Dauer erkannt: ${durationDays} Tag(e)`);
-
-        try {
-          const res = await fetchWithAuth(`${API_URL}/api/reservations`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              user: newState.user,
-              tool: newState.tool,
-              duration: newState.duration,
-            }),
-          });
-
-          const data = await res.json();
-
-          if (!res.ok) {
-            console.error("Reservation Error:", data); // ❗ Nur im Fehlerfall
-            throw new Error(data.error || "Reservation fehlgeschlagen");
-          }
-
-          triggerFlash("success");
-          setShowDurationModal(false);
-
-          // User behalten, nur Tool/Dauer leeren
-          resetScan("✅ Reservation gespeichert – nächstes Werkzeug scannen", {
-            keepUser: true,
-          });
-
-          armBorrowSession();
-
-          fetchReservations();
-          window.dispatchEvent(
-            new CustomEvent("scanventory:reservations:refresh"),
-          );
-        } catch (err) {
-          setShowDurationModal(false);
-          resetScan(`❌ ${err.message}`, { keepUser: true });
-          triggerFlash("error");
-          armBorrowSession();
-        }
-
-        return;
-      }
-    }
-
-    setMessage(`Ungültiger Scan oder falsche Reihenfolge: ${scannedCode}`);
-    triggerFlash("error");
-  };
-
   useEffect(() => {
     const startReservationPolling = () => {
       fetchReservations();
@@ -845,17 +398,17 @@ function Home() {
       window.removeEventListener("scanventory:reservations:refresh", reload);
   }, []);
 
-  useEffect(() => {
-    return () => {
-      clearMessageReset();
-      clearReturnCountdown();
-      setReturnMode(false);
-      clearBorrowSession();
-    };
-  }, []);
-
   return (
-    <div className="home-container">
+    <div
+      className="home-container"
+      data-scan-feedback={pageFeedback}
+      data-scan-fading={pageFeedbackFading ? "true" : undefined}
+      style={{ "--scan-feedback-fade-duration": `${FEEDBACK_FADE_MS}ms` }}
+    >
+      <div
+        className={`scan-page-tint${pageFeedback ? ` scan-page-tint--${pageFeedback}` : ""}${pageFeedbackFading ? " scan-page-tint--fading" : ""}`}
+        aria-hidden="true"
+      />
       <header className="home-header">
         <div className="header-title">
           <h1 className="home-title">Scanventory</h1>
@@ -1006,18 +559,37 @@ function Home() {
         </div>
 
         <div className="home-scanner-row">
-          <div
-            ref={boxRef}
-            className={`scan-box ${
-              flashType === "success" ? "flash-success" : ""
-            } ${flashType === "error" ? "flash-error" : ""}`}
-          >
-            {message}
+          <div className={`scan-box scan-box--${scanStatusType}`}>
+            <div className={`scan-status-content${inactivityFading ? " scan-status-content--fading" : ""}`}>
+              {!(showScanResult && scanResult) && (
+                <div
+                  role="status"
+                  aria-atomic="true"
+                  aria-busy={scanStatusType === "pending"}
+                >
+                  {message}
+                </div>
+              )}
+              {scanResult && (
+                <ScanResult
+                  result={scanResult}
+                  compact={!showScanResult}
+                  fading={resultFading && showScanResult}
+                  announce={!showDurationModal}
+                />
+              )}
+              {pendingWrite && phase !== "saving" && (
+                <p className="scan-pending-notice" role="status">
+                  Die vorherige Speicherung wird noch geprüft. Die Auswahl wurde zurückgesetzt.
+                </p>
+              )}
+              {previousResult && <ScanResult result={previousResult} compact />}
+            </div>
             {returnCountdown !== null && (
               <div className="return-visual-wrapper">
                 <div
                   className="return-visual-bar"
-                  style={{ height: `${(returnCountdown / 15) * 100}%` }}
+                  style={{ height: `${(returnCountdown / RETURN_SESSION_SECONDS) * 100}%` }}
                 >
                   <span className="return-visual-time">{returnCountdown}s</span>
                 </div>
@@ -1110,33 +682,30 @@ function Home() {
 
       {showDurationModal && (
         <div
-          className="duration-overlay"
+          className={`duration-overlay${inactivityFading ? " duration-overlay--fading" : ""}`}
           onClick={(e) => {
             if (e.target.classList.contains("duration-overlay")) {
-              cancelDurationSelection();
+              cancelScan();
             }
           }}
         >
           <div className="duration-modal">
-            <h3 className="duration-title"></h3>
-
+            <div className="duration-heading">
+              <h3 className="duration-title">Ausleihdauer wählen</h3>
+            </div>
+            {showScanResult && scanResult && (
+              <ScanResult result={scanResult} compact contextual fading={resultFading} />
+            )}
             <div className="duration-grid">
-              {[1, 2, 3, 4, 5].map((d) => (
-                <DurationQrTile key={d} days={d} onPick={pickDuration} />
-              ))}
-
-              <button
-                className="duration-tile"
-                onClick={cancelDurationSelection}
-                aria-label="Vorgang abbrechen"
-                title="Abbrechen (cancel)"
-              >
-                <canvas
-                  id="cancel-qr"
-                  style={{ width: "140px", height: "140px" }}
+              {[1, 2, 3, 4, 5].map((days) => (
+                <DurationQrTile
+                  key={days}
+                  code={`dur${days}`}
+                  label={`${days} ${days === 1 ? "Tag" : "Tage"}`}
+                  onPick={() => handleScan(`dur${days}`)}
                 />
-                <span className="duration-tile-label">Abbrechen</span>
-              </button>
+              ))}
+              <DurationQrTile code="cancel" label="Abbrechen" onPick={cancelScan} />
             </div>
           </div>
         </div>
