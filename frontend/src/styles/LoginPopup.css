@@ -26,6 +26,10 @@
   gap: 0.9rem; /* ggf. auf 0.8rem oder 1rem anpassen, je nach vorherigem Look */
 }
 
+.login-form .pw-error {
+  margin: 0 0 0.5rem;
+}
+
 /* Schlichtes, modernes "Login merken" */
 .login-remember {
   display: flex;

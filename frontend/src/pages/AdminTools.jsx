@@ -562,7 +562,7 @@ export default function AdminTools() {
       )}
 
       {showForm && (
-        <div className="tools-modal-overlay" onClick={() => setShowForm(false)}>
+        <div className="tools-modal-overlay">
           <div className="tools-modal" onClick={(e) => e.stopPropagation()}>
             <ToolForm
               tool={editingTool}
@@ -582,7 +582,6 @@ export default function AdminTools() {
       {showImportModal && (
         <div
           className="tool-importmodal-overlay"
-          onClick={() => setShowImportModal(false)}
         >
           <div onClick={(e) => e.stopPropagation()}>
             <ToolImportModal

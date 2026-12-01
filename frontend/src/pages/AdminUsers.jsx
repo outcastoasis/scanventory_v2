@@ -680,7 +680,6 @@ function AdminUsers() {
       {showImportModal && (
         <div
           className="user-importmodal-overlay"
-          onClick={() => setShowImportModal(false)}
         >
           <div
             className="user-importmodal-container"

@@ -201,7 +201,7 @@ export default function ReservationPopup({
   const noteTemporarilyLocked = false;
 
   return (
-    <div className="modal-backdrop" onClick={() => !busy && onClose?.()}>
+    <div className="modal-backdrop">
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h3>
           {mode === "create"

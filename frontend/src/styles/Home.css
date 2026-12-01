@@ -935,7 +935,22 @@
 
 .pw-error {
   margin: 8px 0 0;
+  padding: 0.7rem 1rem;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fee2e2;
+  color: #991b1b;
   font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.pw-error strong {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.pw-modal input[aria-invalid="true"] {
+  border-color: #b91c1c;
 }
 
 .pw-eye-btn,

@@ -39,7 +39,7 @@ export default function UserImportModal({ onClose }) {
   };
 
   return (
-    <div className="user-import-overlay" onClick={onClose}>
+    <div className="user-import-overlay">
       <div className="user-import-modal" onClick={(e) => e.stopPropagation()}>
         <h3>Benutzer per CSV importieren</h3>
         <input

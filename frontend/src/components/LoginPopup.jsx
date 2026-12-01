@@ -1,9 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  faQuestionCircle,
-  faEye,
-  faEyeSlash,
-} from "@fortawesome/free-solid-svg-icons";
+import { faEye, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import "../styles/LoginPopup.css";
 import "../styles/Home.css";
@@ -16,50 +12,59 @@ export default function LoginPopup({
   rememberMe,
   setRememberMe,
   onLogin,
-  onHelp,
 }) {
   const [pwVisible, setPwVisible] = useState(false);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const userRef = useRef(null);
+  const passwordRef = useRef(null);
 
   useEffect(() => {
     if (open) {
       setPwVisible(false);
-      setTimeout(() => userRef.current?.focus(), 0);
+      setError("");
+      const timeout = setTimeout(() => userRef.current?.focus(), 0);
+      return () => clearTimeout(timeout);
     }
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-
-    const onKeyDown = (e) => {
-      if (e.key === "Escape") onClose?.();
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose, onLogin]);
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (submitting) return;
+    setError("");
+    setSubmitting(true);
+    try {
+      await onLogin();
+    } catch {
+      setError(
+        "Bitte Benutzername und Passwort prüfen und erneut versuchen.",
+      );
+      passwordRef.current?.focus();
+      passwordRef.current?.select();
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   if (!open) return null;
 
   return (
-    <div
-      className="pw-overlay login-overlay"
-      onClick={(e) => {
-        if (e.target.classList.contains("pw-overlay")) onClose?.();
-      }}
-    >
-      <div className="pw-modal login-modal" role="dialog" aria-modal="true">
+    <div className="pw-overlay login-overlay">
+      <div
+        className="pw-modal login-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="login-title"
+      >
         <div className="login-modal-head">
-          <h3>Anmelden</h3>
+          <h3 id="login-title">Anmelden</h3>
         </div>
 
         <form
           className="login-form"
           autoComplete="on"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onLogin?.();
-          }}
+          onSubmit={handleSubmit}
+          aria-busy={submitting}
         >
           <input
             ref={userRef}
@@ -76,10 +81,12 @@ export default function LoginPopup({
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
+            readOnly={submitting}
           />
 
           <div className="pw-field">
             <input
+              ref={passwordRef}
               id="login-password"
               name="password"
               type={pwVisible ? "text" : "password"}
@@ -90,6 +97,9 @@ export default function LoginPopup({
               }
               autoComplete="current-password"
               enterKeyHint="go"
+              readOnly={submitting}
+              aria-invalid={!!error}
+              aria-describedby={error ? "login-error" : undefined}
             />
 
             <button
@@ -105,6 +115,13 @@ export default function LoginPopup({
               <FontAwesomeIcon icon={pwVisible ? faEyeSlash : faEye} />
             </button>
           </div>
+
+          {error && (
+            <p id="login-error" className="pw-error" role="alert">
+              <strong>Login fehlgeschlagen</strong>
+              {error}
+            </p>
+          )}
 
           <div className="forgot-password-wrapper login-forgot">
             <span className="forgot-password-text">Passwort vergessen?</span>
@@ -124,11 +141,20 @@ export default function LoginPopup({
           </label>
 
           <div className="pw-buttons login-buttons">
-            <button className="pw-save-btn" type="submit">
-              Login
+            <button
+              className="pw-save-btn"
+              type="submit"
+              disabled={submitting}
+            >
+              {submitting ? "Anmelden..." : "Login"}
             </button>
 
-            <button className="pw-cancel-btn" type="button" onClick={onClose}>
+            <button
+              className="pw-cancel-btn"
+              type="button"
+              onClick={onClose}
+              disabled={submitting}
+            >
               Abbrechen
             </button>
           </div>

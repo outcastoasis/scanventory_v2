@@ -88,6 +88,7 @@ function Home() {
     confirm: false,
   });
   const [changingPw, setChangingPw] = useState(false);
+  const [pwError, setPwError] = useState("");
 
   const [me, setMe] = useState(null);
 
@@ -95,12 +96,14 @@ function Home() {
 
   // 3) handleChangePassword anpassen (ersetzt deine aktuelle Funktion)
   const handleChangePassword = async () => {
+    if (changingPw) return;
+    setPwError("");
     if (!pwData.new_password || !pwData.confirm_password) {
-      alert("❌ Bitte neues Passwort zweimal eingeben.");
+      setPwError("Bitte neues Passwort zweimal eingeben.");
       return;
     }
     if (pwData.new_password !== pwData.confirm_password) {
-      alert("❌ Neues Passwort stimmt nicht überein.");
+      setPwError("Neues Passwort stimmt nicht überein.");
       return;
     }
 
@@ -123,7 +126,7 @@ function Home() {
       setPwData({ old_password: "", new_password: "", confirm_password: "" });
       setPwShow({ old: false, nw: false, confirm: false });
     } catch (err) {
-      alert("❌ " + err.message);
+      setPwError(err.message);
     } finally {
       setChangingPw(false);
     }
@@ -188,7 +191,7 @@ function Home() {
   };
 
   const handleLogin = () => {
-    fetch(`${API_URL}/api/login`, {
+    return fetch(`${API_URL}/api/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(loginData),
@@ -202,6 +205,7 @@ function Home() {
         setLoggedInUser(data.username);
         setRole(data.role);
         setLoginData({ username: "", password: "" });
+        setShowLoginPopup(false);
 
         // Berechtigungen separat aus /api/me laden
         try {
@@ -221,8 +225,7 @@ function Home() {
 
         // Seite neu laden (optional)
         setTimeout(() => window.location.reload(), 50);
-      })
-      .catch(() => alert("❌ Ungültiger Login"));
+      });
   };
 
   const handleLogout = () => {
@@ -443,13 +446,7 @@ function Home() {
               setLoginData={setLoginData}
               rememberMe={rememberMe}
               setRememberMe={setRememberMe}
-              onLogin={() => {
-                handleLogin();
-                // Popup sofort schliessen – Logik bleibt unverändert,
-                // Reload kommt wie bisher in handleLogin().
-                setShowLoginPopup(false);
-              }}
-              onHelp={() => (window.location.href = "/help")}
+              onLogin={handleLogin}
             />
           </div>
         ) : (
@@ -529,6 +526,7 @@ function Home() {
                 <div className="home-dropdown">
                   <button
                     onClick={() => {
+                      setPwError("");
                       setShowChangePw(true);
                     }}
                   >
@@ -683,11 +681,6 @@ function Home() {
       {showDurationModal && (
         <div
           className={`duration-overlay${inactivityFading ? " duration-overlay--fading" : ""}`}
-          onClick={(e) => {
-            if (e.target.classList.contains("duration-overlay")) {
-              cancelScan();
-            }
-          }}
         >
           <div className="duration-modal">
             <div className="duration-heading">
@@ -711,13 +704,7 @@ function Home() {
         </div>
       )}
       {showChangePw && (
-        <div
-          className="pw-overlay"
-          onClick={(e) => {
-            if (e.target.classList.contains("pw-overlay"))
-              setShowChangePw(false);
-          }}
-        >
+        <div className="pw-overlay">
           <div className="pw-modal">
             <h3>Passwort ändern</h3>
 
@@ -805,6 +792,12 @@ function Home() {
                   ❌ Die neuen Passwörter stimmen nicht überein.
                 </p>
               )}
+
+            {pwError && (
+              <p className="pw-error" role="alert">
+                {pwError}
+              </p>
+            )}
 
             <p className="pw-hint">
               Das Passwort muss mindestens 8 Zeichen, eine Zahl und einen

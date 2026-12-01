@@ -342,7 +342,6 @@ export default function AdminPermissions() {
       {showForm && (
         <div
           className="permissions-modal-overlay"
-          onClick={() => setShowForm(false)}
         >
           <div
             className="permissions-modal"

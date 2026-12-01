@@ -140,6 +140,11 @@ export default function CustomWeekView({
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
+    // Recheck new reservations immediately instead of waiting for the timer.
+    setNow(new Date());
+  }, [reservations]);
+
+  useEffect(() => {
     const updateNow = () => setNow(new Date());
     const intervalId = window.setInterval(updateNow, 60000);
     const handleVisibilityChange = () => {

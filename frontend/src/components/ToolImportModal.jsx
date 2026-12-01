@@ -52,7 +52,7 @@ export default function ToolImportModal({ onClose }) {
   };
 
   return (
-    <div className="tool-importmodal-overlay" onClick={onClose}>
+    <div className="tool-importmodal-overlay">
       <div
         className="tool-importmodal-container"
         onClick={(e) => e.stopPropagation()}
@@ -104,10 +104,11 @@ export default function ToolImportModal({ onClose }) {
                 </ul>
               </>
             )}
-
-            <button onClick={onClose}>Schließen</button>
           </div>
         )}
+        <button onClick={onClose} disabled={uploading}>
+          {result ? "Schliessen" : "Abbrechen"}
+        </button>
       </div>
     </div>
   );

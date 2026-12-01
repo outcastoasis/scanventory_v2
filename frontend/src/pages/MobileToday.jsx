@@ -52,7 +52,7 @@ export default function MobileToday() {
   }, []);
 
   const handleLogin = () => {
-    fetch(`${API_URL}/api/login`, {
+    return fetch(`${API_URL}/api/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(loginData),
@@ -70,8 +70,7 @@ export default function MobileToday() {
 
         setLoginData({ username: "", password: "" });
         setShowLoginPopup(false);
-      })
-      .catch(() => alert("❌ Ungültiger Login"));
+      });
   };
 
   const handleLogout = () => {
@@ -271,7 +270,6 @@ export default function MobileToday() {
         rememberMe={rememberMe}
         setRememberMe={setRememberMe}
         onLogin={handleLogin}
-        onHelp={() => (window.location.href = "/help")}
       />
     </>
   );
