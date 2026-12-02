@@ -409,6 +409,7 @@ function Home() {
       style={{ "--scan-feedback-fade-duration": `${FEEDBACK_FADE_MS}ms` }}
     >
       <div
+        key={scanResult?.id ?? "idle"}
         className={`scan-page-tint${pageFeedback ? ` scan-page-tint--${pageFeedback}` : ""}${pageFeedbackFading ? " scan-page-tint--fading" : ""}`}
         aria-hidden="true"
       />
@@ -558,6 +559,9 @@ function Home() {
 
         <div className="home-scanner-row">
           <div className={`scan-box scan-box--${scanStatusType}`}>
+            {pageFeedback && !pageFeedbackFading && (
+              <div key={scanResult.id} className="scan-status-pulse" aria-hidden="true" />
+            )}
             <div className={`scan-status-content${inactivityFading ? " scan-status-content--fading" : ""}`}>
               {!(showScanResult && scanResult) && (
                 <div
